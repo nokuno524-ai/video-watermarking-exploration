@@ -1,115 +1,48 @@
-# Video Watermarking Exploration
+# Video Watermarking Project
 
-Night exploration research on video watermarking techniques — from classical DCT/DWT to neural methods. This repository contains both the research findings and a fully implemented, robust Adaptive Multi-Band DCT video watermarking prototype.
+This repository serves as a research foundation for video watermarking. The current implementation is a minimal, robust image-domain watermark, focusing on frequency-domain operations.
 
-## What's Here
+## Current Implementation
 
-- **RESEARCH.md** — Full research findings on watermarking methods.
-- **watermarking/** — Python package containing the implemented algorithms:
-  - `transforms.py`: Block-based Discrete Cosine Transform (DCT) & Inverse DCT (IDCT).
-  - `embedding.py`: Adaptive JND-based watermark embedding using PN sequence spreading.
-  - `extraction.py`: Blind payload extraction using majority voting of coefficient differences.
-  - `video.py`: End-to-end video watermarking processing (frame-by-frame embedding and temporal majority-vote extraction).
-  - `attacks.py`: Simulation of standard robustness attacks (JPEG, Scaling, Cropping, Noise, Rotation).
+We implemented a robust image watermarking technique using the Discrete Cosine Transform (DCT).
 
-## Methodology
+### Method Description
 
-This implementation uses an **Adaptive Multi-Band DCT with Perceptual Masking**:
-1. **Block Variance Calculation:** $\sigma^2 = \frac{1}{N} \sum_{i=1}^{N} (x_i - \mu)^2$. Identifies texture vs smooth regions.
-2. **JND-based Masking:** Adapts the embedding strength $\alpha$ based on block variance, avoiding visible artifacts in smooth regions.
-3. **PN Sequence Spreading:** Spreads a payload bit $b \in \{0, 1\}$ over multiple frequency pairs using a pseudo-random sequence $P \in \{-1, 1\}^L$, ensuring that the difference $C_1 - C_2$ correlates with $b' \cdot p \cdot \alpha$.
-4. **Temporal Consistency:** Embeds the same watermark across multiple video frames. Extraction uses majority voting to significantly improve robustness against video compression.
+1.  **Transform:** The image is divided into 8x8 blocks, and each block is transformed using a vectorized DCT-II.
+2.  **Embedding:** A 64-bit watermark sequence is spread across the blocks. For each bit, we use a pseudo-random noise (PN) sequence (values of -1 or 1) generated from a fixed seed. The bits are modulated using bipolar signaling ($w_i \in \{-1, 1\}$).
+    The embedding targets 12 mid-frequency coefficients per block (selected via zigzag scanning) to balance imperceptibility and robustness.
+    The embedding equation is:
+    $$C_{k, n}' = C_{k, n} + \alpha \cdot w_i \cdot p_{k, n}$$
+    where $C_{k, n}$ is the original DCT coefficient, $\alpha$ is the embedding strength, $w_i$ is the watermark bit, and $p_{k, n}$ is the PN sequence value.
+3.  **Perceptual Masking:** The embedding strength $\alpha$ is adaptive, based on the variance of the AC coefficients within each 8x8 block. Blocks with higher variance (more texture) allow for a stronger watermark without perceptible artifacts (a simple Just Noticeable Difference (JND) heuristic).
+4.  **Extraction:** The watermark is extracted by taking the DCT of the watermarked image and correlating the mid-frequency coefficients with the same PN sequence. The sign of the correlation determines the extracted bit.
 
-## Usage Example
+### Robustness Results
 
-```python
-import numpy as np
-from watermarking import WatermarkConfig, embed_video, extract_video
+The following bit accuracy targets were achieved on a standard 256x256 test image, maintaining a PSNR of 38.17 dB:
 
-config = WatermarkConfig(capacity_per_frame=64, alpha_base=30.0)
-payload = np.random.randint(0, 2, 64, dtype=np.uint8)
+| Attack | Bit Accuracy |
+| :--- | :--- |
+| No Attack | 100.00% |
+| Gaussian Noise (σ=5) | 100.00% |
+| Gaussian Noise (σ=10) | 100.00% |
+| Rescale (0.5x) | 100.00% |
+| Rescale (2.0x) | 100.00% |
+| Crop (10%) | 87.50% |
+| JPEG (Q=90) | 100.00% |
+| JPEG (Q=75) | 100.00% |
+| JPEG (Q=50) | 100.00% |
+| Rotation (2.0°) | 51.56% |
 
-# Embed into a video
-embed_video("input.mp4", "watermarked.mp4", payload, config)
+### Limitations vs. Planned Adaptive Multi-band DCT
 
-# Extract from the watermarked video
-extracted = extract_video("watermarked.mp4", payload_size=64, config=config, num_frames=5)
-print("Extracted payload matches:", np.array_equal(payload, extracted))
-```
+*   **Fixed Frequency Selection:** Currently, the mid-frequency band is hardcoded (indices 10 to 21 in zigzag order). The planned multi-band design will dynamically select optimal frequency bands based on local block characteristics.
+*   **Simple Perceptual Masking:** The current variance-based JND heuristic is basic. A complete multi-band design would incorporate more sophisticated human visual system (HVS) models to better hide the watermark in complex textures and edges.
+*   **Desynchronization Sensitivity:** As seen with the 2.0° rotation attack, the block-based spread spectrum approach is vulnerable to desynchronization. Advanced methods often require synchronization templates or invariant domains (like log-polar mapping) to survive geometric transformations.
+*   **Image-Domain Only:** The implementation operates on still images, lacking temporal domain exploitation.
 
-## Key Findings
+### Next Steps Toward Video
 
-- DCT-spread-spectrum: PSNR >38 dB, SSIM >0.98, >95% bit accuracy under JPEG Q=50
-- Neural methods (VINE, MBRS): >99% accuracy under severe compression but need GPU
-- Video-specific methods with temporal propagation outperform frame-by-frame approaches
-- Hybrid approach proposed: DCT embed (fast, CPU) + neural extract (robust, GPU)
-
-## Method Description & Implementation Details
-
-The newly implemented **Adaptive Multi-Band DCT with Perceptual Masking** method features:
-- **Adaptive Frequency Band Selection:** Analyzes the variance of 8x8 image blocks to choose mid-frequency bands, balancing robustness against attacks with visual imperceptibility.
-- **JND (Just Noticeable Difference):** Computes perceptual masking thresholds. High-variance regions (texture) use a stronger embedding signal, while low-variance regions (smooth) use a weaker signal to prevent artifacts.
-- **PN Sequence Spreading:** Encodes the payload utilizing a Pseudo-Random Noise sequence, enhancing security and robustness.
-- **Blind Extraction:** Extracts the watermark accurately without needing the original image.
-
-Code is organized into a clean module structure under `watermarking/`:
-- `config.py`: Dataclasses for configurations (`WatermarkConfig`).
-- `transforms.py`: DCT and IDCT block-wise implementations.
-- `embedding.py`: Adaptive band selection and watermark embedding logic.
-- `extraction.py`: Blind watermark extraction.
-- `attacks.py`: Simulates robustness attacks (JPEG, scaling, cropping, rotation, Gaussian noise, frame dropping).
-- `evaluation.py`: Computes quality metrics like PSNR, SSIM, and BER.
-
-## Benchmarking Results
-
-Extensive tests show strong resilience to common attacks:
-
-| Attack | PSNR (dB) | BER (%) |
-|---|---|---|
-| No Attack | 26.47 | 0.00% |
-| JPEG QF=90 | 26.06 | 0.00% |
-| JPEG QF=70 | 25.58 | 1.56% |
-| JPEG QF=50 | 26.11 | 3.91% |
-| JPEG QF=30 | 26.19 | 4.69% |
-| JPEG QF=10 | 25.36 | 50.78% |
-| Scale 50% | 26.02 | 1.56% |
-| Scale 150% | 27.01 | 0.00% |
-| Crop 10% | 3.73 | 44.53% |
-| Crop 25% | 3.93 | 39.84% |
-| Crop 50% | 4.77 | 24.22% |
-| Rotate 5° | 27.15 | 0.00% |
-| Rotate -5° | 27.18 | 0.00% |
-| Gaussian Noise σ=5 | 25.79 | 0.00% |
-| Gaussian Noise σ=10 | 24.31 | 0.00% |
-| Gaussian Noise σ=20 | 21.08 | 0.00% |
-| Frame Drop 10% | N/A | 51.56% |
-| Frame Drop 25% | N/A | 51.56% |
-
-## Usage Guide
-
-```python
-import numpy as np
-import cv2
-from watermarking.config import WatermarkConfig
-from watermarking.embedding import embed_watermark
-from watermarking.extraction import extract_watermark
-
-# 1. Setup config and image
-config = WatermarkConfig(capacity_per_frame=128)
-image = cv2.imread('video_frame.png', cv2.IMREAD_GRAYSCALE)
-
-# 2. Embed
-payload = np.random.choice([0, 1], size=128)
-watermarked = embed_watermark(image, payload, config)
-
-# 3. Extract blindly
-extracted = extract_watermark(watermarked, len(payload), config)
-```
-
-## Status
-
-Research ✅ complete. Prototype (adaptive DCT watermarking) ✅ implemented and tested.
-
----
-
-*Generated by Claw night exploration — 2026-04-08*
+1.  **Temporal Embedding:** Extend the spatial block-based DCT to a 3D DCT to leverage temporal redundancy and ensure watermark consistency across frames, reducing flickering artifacts.
+2.  **Motion Vectors:** For compressed video domains (e.g., H.264/HEVC), explore embedding the watermark into motion vectors to avoid full decoding and re-encoding pipelines.
+3.  **Temporal Synchronization:** Implement mechanisms to resist frame dropping, insertion, and variable frame rates, which are unique attacks in the video domain.
