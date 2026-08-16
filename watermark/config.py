@@ -9,11 +9,8 @@ class WatermarkConfig:
     # Using mid-frequencies balances imperceptibility and robustness
     mid_freq_indices: Tuple[int, ...] = (
         14, 15, 27, 28, 42, 43, 57, 58,
-        16, 26, 29, 41, 44, 56, 59,
-        25, 30, 40, 45, 55, 60,
-        31, 39, 46, 54, 61,
-        38, 47, 53, 62,
-        48, 52, 63
+        16, 26, 29, 41, 44, 56, 59, 25,
+        30, 40, 45, 55, 60, 31, 39, 46
     ) # Just some mid-high frequency indices. Will refine in embedding logic.
 
     # Actually standard zig-zag for 8x8:
@@ -38,7 +35,7 @@ class WatermarkConfig:
         (6,5), (7,4), (7,5), (6,6), (5,7), (6,7), (7,6), (7,7)
     )
 
-    alpha_base: float = 20.0  # Base embedding strength
-    jnd_threshold: float = 10.0 # Variance threshold for JND
+    alpha_base: float = 1.5  # Base embedding strength
+    jnd_threshold: float = 600.0 # Variance threshold for JND
     capacity_per_frame: int = 128
     pn_sequence_seed: int = 42

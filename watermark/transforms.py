@@ -1,5 +1,22 @@
-import cv2
 import numpy as np
+
+def make_dct_matrix(N: int) -> np.ndarray:
+    """Creates the 1D DCT transformation matrix."""
+    D = np.zeros((N, N), dtype=np.float32)
+    for u in range(N):
+        for x in range(N):
+            alpha = np.sqrt(1/N) if u == 0 else np.sqrt(2/N)
+            D[u, x] = alpha * np.cos((2 * x + 1) * u * np.pi / (2 * N))
+    return D
+
+def get_blocks(image: np.ndarray, block_size: int) -> np.ndarray:
+    """Reshape an image into blocks of shape (h_blocks, w_blocks, block_size, block_size)."""
+    h, w = image.shape
+    return image.reshape(h // block_size, block_size, w // block_size, block_size).transpose(0, 2, 1, 3)
+
+def put_blocks(blocks: np.ndarray, h: int, w: int, block_size: int) -> np.ndarray:
+    """Reconstruct an image from blocks of shape (h_blocks, w_blocks, block_size, block_size)."""
+    return blocks.transpose(0, 2, 1, 3).reshape(h, w)
 
 def perform_dct(image: np.ndarray, block_size: int = 8) -> np.ndarray:
     r"""
@@ -20,16 +37,12 @@ def perform_dct(image: np.ndarray, block_size: int = 8) -> np.ndarray:
     if h % block_size != 0 or w % block_size != 0:
         raise ValueError(f"Image dimensions must be multiples of block_size {block_size}")
 
-    dct_image = np.zeros_like(image, dtype=np.float32)
+    D = make_dct_matrix(block_size)
+    blocks = get_blocks(image, block_size).astype(np.float32) - 128.0
 
-    for i in range(0, h, block_size):
-        for j in range(0, w, block_size):
-            block = image[i:i+block_size, j:j+block_size]
-            # Convert to float32 and shift to center around 0
-            block_float = np.float32(block) - 128.0
-            dct_image[i:i+block_size, j:j+block_size] = cv2.dct(block_float)
-
-    return dct_image
+    # 2D DCT: D @ X @ D.T
+    dct_blocks = np.matmul(D, np.matmul(blocks, D.T))
+    return put_blocks(dct_blocks, h, w, block_size)
 
 def perform_idct(dct_image: np.ndarray, block_size: int = 8) -> np.ndarray:
     r"""
@@ -50,12 +63,11 @@ def perform_idct(dct_image: np.ndarray, block_size: int = 8) -> np.ndarray:
     if h % block_size != 0 or w % block_size != 0:
         raise ValueError(f"DCT image dimensions must be multiples of block_size {block_size}")
 
-    reconstructed = np.zeros_like(dct_image, dtype=np.float32)
+    D = make_dct_matrix(block_size)
+    dct_blocks = get_blocks(dct_image, block_size)
 
-    for i in range(0, h, block_size):
-        for j in range(0, w, block_size):
-            block = dct_image[i:i+block_size, j:j+block_size]
-            idct_block = cv2.idct(block)
-            reconstructed[i:i+block_size, j:j+block_size] = idct_block + 128.0
+    # 2D IDCT: D.T @ X @ D
+    idct_blocks = np.matmul(D.T, np.matmul(dct_blocks, D))
+    reconstructed = put_blocks(idct_blocks, h, w, block_size) + 128.0
 
     return np.clip(np.round(reconstructed), 0, 255).astype(np.uint8)

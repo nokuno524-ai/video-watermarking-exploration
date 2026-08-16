@@ -1,8 +1,8 @@
 import numpy as np
-from watermarking.config import WatermarkConfig
-from watermarking.embedding import embed_watermark
-from watermarking.extraction import extract_watermark
-from watermarking.evaluation import calculate_ber
+from watermark.config import WatermarkConfig
+from watermark.embedding import embed_watermark
+from watermark.extraction import extract_watermark
+from watermark.evaluation import calculate_ber
 
 def test_embed_extract_pipeline():
     np.random.seed(42)

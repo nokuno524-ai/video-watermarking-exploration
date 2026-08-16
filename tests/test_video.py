@@ -2,9 +2,9 @@ import os
 import cv2
 import numpy as np
 import pytest
-from watermarking.config import WatermarkConfig
-from watermarking.video import embed_video, extract_video
-from watermarking.evaluation import calculate_ber
+from watermark.config import WatermarkConfig
+from watermark.video import embed_video, extract_video
+from watermark.evaluation import calculate_ber
 
 def create_dummy_video(path: str, frames: int = 5, width: int = 128, height: int = 128):
     fourcc = cv2.VideoWriter_fourcc(*'mp4v')
