@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from watermarking.transforms import perform_dct, perform_idct
+from watermark.transforms import perform_dct, perform_idct
 
 def test_dct_idct_perfect_reconstruction():
     # Test that IDCT(DCT(image)) == image exactly due to rounding fix

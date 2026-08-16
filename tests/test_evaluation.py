@@ -1,6 +1,6 @@
 import numpy as np
 import pytest
-from watermarking.evaluation import calculate_psnr, calculate_ssim, calculate_ber
+from watermark.evaluation import calculate_psnr, calculate_ssim, calculate_ber
 
 @pytest.fixture
 def dummy_images():

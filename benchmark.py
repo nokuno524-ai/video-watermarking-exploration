@@ -1,12 +1,13 @@
 import numpy as np
 import cv2
-from watermarking.config import WatermarkConfig
-from watermarking.embedding import embed_watermark
-from watermarking.extraction import extract_watermark
-from watermarking.evaluation import calculate_psnr, calculate_ber
-from watermarking.attacks import (
+from watermark.config import WatermarkConfig
+from watermark.embedding import embed_watermark
+from watermark.extraction import extract_watermark, detect_watermark
+from watermark.evaluation import calculate_psnr, calculate_ber
+from watermark.attacks import (
     attack_jpeg, attack_scale, attack_crop,
-    attack_rotate, attack_gaussian_noise
+    attack_rotate, attack_gaussian_noise,
+    attack_brightness, attack_contrast
 )
 
 def run_benchmark():
@@ -47,10 +48,14 @@ def run_benchmark():
         ("Gaussian Noise σ=5", lambda x: attack_gaussian_noise(x, 5)),
         ("Gaussian Noise σ=10", lambda x: attack_gaussian_noise(x, 10)),
         ("Gaussian Noise σ=20", lambda x: attack_gaussian_noise(x, 20)),
+        ("Brightness +50", lambda x: attack_brightness(x, 50)),
+        ("Brightness -50", lambda x: attack_brightness(x, -50)),
+        ("Contrast 1.5x", lambda x: attack_contrast(x, 1.5)),
+        ("Contrast 0.5x", lambda x: attack_contrast(x, 0.5)),
     ]
 
-    print("| Attack | PSNR (dB) | BER (%) |")
-    print("|---|---|---|")
+    print("| Attack | PSNR (dB) | BER (%) | Detect Score |")
+    print("|---|---|---|---|")
 
     for name, attack_func in attacks:
         attacked = attack_func(watermarked)
@@ -58,12 +63,13 @@ def run_benchmark():
 
         psnr = calculate_psnr(img, attacked)
         ber = calculate_ber(payload, extracted)
+        detect_score = detect_watermark(attacked, config)
 
         psnr_str = f"{psnr:.2f}" if psnr != float('inf') else "inf"
-        print(f"| {name} | {psnr_str} | {ber * 100:.2f}% |")
+        print(f"| {name} | {psnr_str} | {ber * 100:.2f}% | {detect_score:.2f} |")
 
     # Frame dropping benchmark requires video frames
-    from watermarking.attacks import attack_frame_dropping
+    from watermark.attacks import attack_frame_dropping
 
     # Let's generate a sequence of 10 identical frames (with slightly different noise)
     frames = []
@@ -83,7 +89,8 @@ def run_benchmark():
         # Extract from the first frame of the attacked sequence
         extracted = extract_watermark(attacked_frames[0], len(payload), config)
         ber = calculate_ber(payload, extracted)
-        print(f"| {name} | N/A | {ber * 100:.2f}% |")
+        detect_score = detect_watermark(attacked_frames[0], config)
+        print(f"| {name} | N/A | {ber * 100:.2f}% | {detect_score:.2f} |")
 
 if __name__ == "__main__":
     run_benchmark()

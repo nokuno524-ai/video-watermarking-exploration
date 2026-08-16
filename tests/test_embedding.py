@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
-from watermarking.config import WatermarkConfig
-from watermarking.embedding import (
+from watermark.config import WatermarkConfig
+from watermark.embedding import (
     calculate_block_variance,
     get_adaptive_alpha,
     generate_pn_sequence,

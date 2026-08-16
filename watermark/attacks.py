@@ -138,3 +138,30 @@ def attack_frame_dropping(frames: List[np.ndarray], drop_ratio: float) -> List[n
                 attacked_frames.append(np.zeros_like(frames[i]))
 
     return attacked_frames
+
+def attack_brightness(image: np.ndarray, shift: int) -> np.ndarray:
+    """
+    Apply brightness shift attack.
+
+    Args:
+        image: Single channel image (uint8)
+        shift: Intensity to add/subtract
+
+    Returns:
+        np.ndarray: Modified image
+    """
+    return np.clip(image.astype(np.int32) + shift, 0, 255).astype(np.uint8)
+
+def attack_contrast(image: np.ndarray, factor: float) -> np.ndarray:
+    """
+    Apply contrast shift attack.
+
+    Args:
+        image: Single channel image (uint8)
+        factor: Contrast multiplier
+
+    Returns:
+        np.ndarray: Modified image
+    """
+    mean = np.mean(image)
+    return np.clip((image.astype(np.float32) - mean) * factor + mean, 0, 255).astype(np.uint8)
