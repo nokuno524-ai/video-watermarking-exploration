@@ -22,9 +22,6 @@ def extract_watermark(image: np.ndarray, payload_size: int, config: WatermarkCon
     h, w = image.shape
     block_size = config.block_size
 
-    h_blocks = h // block_size
-    w_blocks = w // block_size
-
     # Pad image if necessary to full blocks
     h_pad = (block_size - h % block_size) % block_size
     w_pad = (block_size - w % block_size) % block_size
@@ -34,10 +31,14 @@ def extract_watermark(image: np.ndarray, payload_size: int, config: WatermarkCon
     else:
         working_img = image.copy()
 
+    h_blocks = working_img.shape[0] // block_size
+    w_blocks = working_img.shape[1] // block_size
+
     variances = calculate_block_variance(working_img, block_size)
 
     # Perform DCT
     dct_img = perform_dct(working_img, block_size)
+    dct_blocks = dct_img.reshape(h_blocks, block_size, w_blocks, block_size).transpose(0, 2, 1, 3)
 
     # Generate PN Sequence
     pn_seq = generate_pn_sequence(config.pn_sequence_seed, len(config.mid_freq_indices) // 2)
@@ -45,55 +46,39 @@ def extract_watermark(image: np.ndarray, payload_size: int, config: WatermarkCon
     total_blocks = h_blocks * w_blocks
     blocks_per_bit = max(1, total_blocks // payload_size)
 
-    extracted_bits = []
+    num_pairs = len(config.mid_freq_indices) // 2
 
-    payload_idx = 0
-    block_idx = 0
+    votes = np.zeros((h_blocks, w_blocks))
 
-    current_bit_votes = 0.0
+    # Vectorized vote collection across all blocks
+    for k in range(num_pairs):
+        apply_mask = ~((variances < config.jnd_threshold) & (k > num_pairs // 2))
 
-    for i in range(h_blocks):
-        for j in range(w_blocks):
-            if payload_idx >= payload_size:
-                break
+        idx1 = config.mid_freq_indices[2*k]
+        idx2 = config.mid_freq_indices[2*k + 1]
 
-            var = variances[i, j]
+        r1, c1 = config.zigzag_order[idx1]
+        r2, c2 = config.zigzag_order[idx2]
 
-            row_start = i * block_size
-            col_start = j * block_size
-            block_dct = dct_img[row_start:row_start+block_size, col_start:col_start+block_size]
+        v1 = dct_blocks[:, :, r1, c1]
+        v2 = dct_blocks[:, :, r2, c2]
 
-            num_pairs = len(config.mid_freq_indices) // 2
+        diff = v1 - v2
+        votes += np.where(apply_mask, diff * pn_seq[k], 0)
 
-            for k in range(num_pairs):
-                if var < config.jnd_threshold and k > num_pairs // 2:
-                    continue
+    # Map block votes back to payload bits
+    valid_blocks = min(payload_size * blocks_per_bit, h_blocks * w_blocks)
+    flat_votes = votes.flatten()[:valid_blocks]
 
-                idx1 = config.mid_freq_indices[2*k]
-                idx2 = config.mid_freq_indices[2*k + 1]
+    # Sum votes for each bit chunk
+    bit_votes = flat_votes.reshape(-1, blocks_per_bit).sum(axis=1)
 
-                r1, c1 = config.zigzag_order[idx1]
-                r2, c2 = config.zigzag_order[idx2]
+    extracted = (bit_votes > 0).astype(np.uint8)
 
-                v1 = block_dct[r1, c1]
-                v2 = block_dct[r2, c2]
+    # Pad to payload size if total valid blocks weren't enough
+    if len(extracted) < payload_size:
+        extracted = np.pad(extracted, (0, payload_size - len(extracted)), constant_values=0)
+    elif len(extracted) > payload_size:
+        extracted = extracted[:payload_size]
 
-                current_diff = v1 - v2
-
-                # If original bit was 1, b=1, so b*pn_seq[k] > 0 means diff > 0 if pn_seq=1, diff < 0 if pn_seq=-1
-                # Thus diff * pn_seq correlates positively with b.
-                # So we accumulate diff * pn_seq[k].
-                current_bit_votes += current_diff * pn_seq[k]
-
-            block_idx += 1
-            if block_idx % blocks_per_bit == 0:
-                # Decide the bit based on accumulated votes
-                extracted_bits.append(1 if current_bit_votes > 0 else 0)
-                current_bit_votes = 0.0
-                payload_idx += 1
-
-    # If the image was too small to contain all bits (should not happen with proper sizing)
-    while len(extracted_bits) < payload_size:
-        extracted_bits.append(0)
-
-    return np.array(extracted_bits, dtype=np.uint8)
+    return extracted

@@ -1,0 +1,12 @@
+{
+    "git_sha": "5097de41ea6f0368ad4d16be5f7d2faa75ea6e39",
+    "seed": 42,
+    "image_size": 512,
+    "timestamp": "20260817_054754",
+    "config": {
+        "alpha_base": 20.0,
+        "capacity": 128,
+        "jnd_threshold": 10.0,
+        "block_size": 8
+    }
+}

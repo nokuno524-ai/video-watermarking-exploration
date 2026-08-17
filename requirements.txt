@@ -3,3 +3,6 @@ opencv-python-headless
 scikit-image
 scipy
 pytest
+matplotlib
+pandas
+scikit-learn
