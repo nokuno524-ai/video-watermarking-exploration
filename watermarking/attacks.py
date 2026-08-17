@@ -43,15 +43,17 @@ def attack_scale(image: np.ndarray, scale_factor: float) -> np.ndarray:
     restored = cv2.resize(scaled, (w, h), interpolation=cv2.INTER_CUBIC)
     return restored
 
-def attack_crop(image: np.ndarray, crop_ratio: float) -> np.ndarray:
+def attack_crop(image: np.ndarray, crop_ratio: float, random_seed: int = None, center: bool = True) -> np.ndarray:
     """
     Apply cropping attack, padding the missing area with zeros.
 
-    Simulates malicious cropping by keeping only the center region.
+    Simulates malicious cropping by keeping only a region of the image.
 
     Args:
         image: Single channel image (uint8)
         crop_ratio: Ratio of original size to keep (0 to 1)
+        random_seed: Random seed for cropping position (if not center)
+        center: Whether to crop from the center (default True)
 
     Returns:
         np.ndarray: Cropped and padded image
@@ -59,8 +61,14 @@ def attack_crop(image: np.ndarray, crop_ratio: float) -> np.ndarray:
     h, w = image.shape
     crop_h, crop_w = int(h * crop_ratio), int(w * crop_ratio)
 
-    start_y = (h - crop_h) // 2
-    start_x = (w - crop_w) // 2
+    if center:
+        start_y = (h - crop_h) // 2
+        start_x = (w - crop_w) // 2
+    else:
+        if random_seed is not None:
+            np.random.seed(random_seed)
+        start_y = np.random.randint(0, h - crop_h + 1) if h > crop_h else 0
+        start_x = np.random.randint(0, w - crop_w + 1) if w > crop_w else 0
 
     cropped = np.zeros_like(image)
     cropped[start_y:start_y+crop_h, start_x:start_x+crop_w] = image[start_y:start_y+crop_h, start_x:start_x+crop_w]
@@ -89,7 +97,7 @@ def attack_rotate(image: np.ndarray, angle: float) -> np.ndarray:
     restored = cv2.warpAffine(rotated, matrix_inv, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
     return restored
 
-def attack_gaussian_noise(image: np.ndarray, sigma: float) -> np.ndarray:
+def attack_gaussian_noise(image: np.ndarray, sigma: float, random_seed: int = None) -> np.ndarray:
     r"""
     Apply Gaussian noise attack.
 
@@ -99,13 +107,60 @@ def attack_gaussian_noise(image: np.ndarray, sigma: float) -> np.ndarray:
     Args:
         image: Single channel image (uint8)
         sigma: Standard deviation of the Gaussian noise
+        random_seed: Random seed for noise generation
 
     Returns:
         np.ndarray: Noisy image
     """
+    if random_seed is not None:
+        np.random.seed(random_seed)
     noise = np.random.normal(0, sigma, image.shape)
     noisy_image = np.clip(image.astype(np.float32) + noise, 0, 255).astype(np.uint8)
     return noisy_image
+
+def attack_reencode(image: np.ndarray, codec: str = 'mp4v', temp_file: str = "temp_reencode.mp4") -> np.ndarray:
+    """
+    Simulate video re-encoding attack.
+    Saves the image to a video file, then reads it back.
+
+    Args:
+        image: Single channel image (uint8)
+        codec: FourCC codec code
+        temp_file: Temporary file name
+
+    Returns:
+        np.ndarray: Re-encoded image
+    """
+    import os
+    h, w = image.shape
+
+    # We must replicate the channel to 3 channels as VideoWriter expects color if isColor=True
+    # OpenCV's mp4v often struggles with grayscale output without specific setups.
+    img_color = cv2.cvtColor(image, cv2.COLOR_GRAY2BGR)
+
+    fourcc = cv2.VideoWriter_fourcc(*codec)
+    out = cv2.VideoWriter(temp_file, fourcc, 30.0, (w, h), isColor=True)
+    if not out.isOpened():
+        return image
+
+    out.write(img_color)
+    out.release()
+
+    cap = cv2.VideoCapture(temp_file)
+    if not cap.isOpened():
+        if os.path.exists(temp_file):
+            os.remove(temp_file)
+        return image
+
+    ret, frame = cap.read()
+    cap.release()
+
+    if os.path.exists(temp_file):
+        os.remove(temp_file)
+
+    if ret:
+        return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    return image
 
 def attack_frame_dropping(frames: List[np.ndarray], drop_ratio: float) -> List[np.ndarray]:
     """

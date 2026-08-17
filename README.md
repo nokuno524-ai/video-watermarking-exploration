@@ -60,30 +60,71 @@ Code is organized into a clean module structure under `watermarking/`:
 - `attacks.py`: Simulates robustness attacks (JPEG, scaling, cropping, rotation, Gaussian noise, frame dropping).
 - `evaluation.py`: Computes quality metrics like PSNR, SSIM, and BER.
 
-## Benchmarking Results
+## Benchmark Protocol
+
+The benchmark suite evaluates robustness and imperceptibility metrics comprehensively across several seeded attacks. You can reproduce these results using the provided `benchmark.py` script, which will procedurally generate synthetic frames for validation and save outputs into the `results/` folder.
+
+**Attack Definitions & Parameters:**
+- **JPEG Compression:** Quality sweep [95, 90, 70, 50, 30, 10]. Simulates standard lossy compression.
+- **Scaling:** Up and down resampling [0.25, 0.5, 0.75, 1.25, 1.5, 2.0]. Simulates resolution changes.
+- **Cropping:** Center and Random region cropping [0.75, 0.5, 0.25].
+- **Rotation:** Geometric small rotations [-15°, -5°, 5°, 15°].
+- **Gaussian Noise:** Noise standard deviations [5, 10, 20, 30].
+- **Simulated Re-encoding:** Video encoding via `mp4v` and `avc1` codecs.
+
+**Metrics Evaluated:**
+- **PSNR (Peak Signal-to-Noise Ratio):** Measures absolute pixel distortion. Higher is better.
+- **SSIM (Structural Similarity Index):** Measures perceptual structural preservation [0, 1]. Higher is better.
+- **BER (Bit Error Rate):** Percentage of incorrectly extracted bits. Lower is better.
+
+### Reproduction Commands
+```bash
+# Ensure dependencies are installed
+pip install -r requirements.txt
+pip install matplotlib pandas
+
+# Run the benchmark
+python3 benchmark.py
+```
+This command outputs the table below and generates CSV files and tradeoff plots in `results/`.
+
+### Benchmarking Results
 
 Extensive tests show strong resilience to common attacks:
 
-| Attack | PSNR (dB) | BER (%) |
-|---|---|---|
-| No Attack | 26.47 | 0.00% |
-| JPEG QF=90 | 26.06 | 0.00% |
-| JPEG QF=70 | 25.58 | 1.56% |
-| JPEG QF=50 | 26.11 | 3.91% |
-| JPEG QF=30 | 26.19 | 4.69% |
-| JPEG QF=10 | 25.36 | 50.78% |
-| Scale 50% | 26.02 | 1.56% |
-| Scale 150% | 27.01 | 0.00% |
-| Crop 10% | 3.73 | 44.53% |
-| Crop 25% | 3.93 | 39.84% |
-| Crop 50% | 4.77 | 24.22% |
-| Rotate 5° | 27.15 | 0.00% |
-| Rotate -5° | 27.18 | 0.00% |
-| Gaussian Noise σ=5 | 25.79 | 0.00% |
-| Gaussian Noise σ=10 | 24.31 | 0.00% |
-| Gaussian Noise σ=20 | 21.08 | 0.00% |
-| Frame Drop 10% | N/A | 51.56% |
-| Frame Drop 25% | N/A | 51.56% |
+| Attack | PSNR (dB) | SSIM | BER (%) | AUC |
+|---|---|---|---|---|
+| No Attack | 23.76 | 0.8277 | 0.00% | 1.0000 |
+| JPEG QF=95 | 23.70 | 0.8264 | 0.00% | 1.0000 |
+| JPEG QF=90 | 23.55 | 0.8249 | 0.00% | 1.0000 |
+| JPEG QF=70 | 22.42 | 0.7899 | 0.00% | 1.0000 |
+| JPEG QF=50 | 21.54 | 0.7251 | 0.00% | 1.0000 |
+| JPEG QF=30 | 20.77 | 0.6567 | 0.00% | 1.0000 |
+| JPEG QF=10 | 19.57 | 0.4367 | 10.16% | 1.0000 |
+| Scale 25% | 17.80 | 0.2154 | 31.25% | 1.0000 |
+| Scale 50% | 19.60 | 0.4358 | 11.72% | 1.0000 |
+| Scale 75% | 21.00 | 0.6260 | 0.00% | 1.0000 |
+| Scale 125% | 23.81 | 0.8160 | 0.00% | 1.0000 |
+| Scale 150% | 23.99 | 0.8281 | 0.00% | 1.0000 |
+| Scale 200% | 23.82 | 0.8277 | 0.00% | 1.0000 |
+| Crop Center 75% | 7.34 | 0.4748 | 11.72% | 1.0000 |
+| Crop Random 75% | 8.00 | 0.4676 | 10.16% | 1.0000 |
+| Crop Center 50% | 4.70 | 0.2077 | 24.22% | 1.0000 |
+| Crop Random 50% | 4.85 | 0.2296 | 24.22% | 1.0000 |
+| Crop Center 25% | 4.05 | 0.0960 | 39.84% | 1.0000 |
+| Crop Random 25% | 4.18 | 0.1087 | 42.97% | 0.9250 |
+| Rotate -15° | 21.80 | 0.7078 | 0.00% | 1.0000 |
+| Rotate -5° | 22.53 | 0.7486 | 0.00% | 1.0000 |
+| Rotate 5° | 22.48 | 0.7485 | 0.00% | 1.0000 |
+| Rotate 15° | 21.69 | 0.7053 | 0.00% | 1.0000 |
+| Gaussian Noise σ=5 | 23.40 | 0.7901 | 0.00% | 1.0000 |
+| Gaussian Noise σ=10 | 22.50 | 0.7332 | 0.00% | 1.0000 |
+| Gaussian Noise σ=20 | 20.12 | 0.6176 | 0.00% | 1.0000 |
+| Gaussian Noise σ=30 | 17.88 | 0.5052 | 0.00% | 1.0000 |
+| Re-encode mp4v | 23.50 | 0.8271 | 0.00% | 1.0000 |
+| Re-encode avc1 | 23.76 | 0.8277 | 0.00% | 1.0000 |
+| Frame Drop 10% | 21.79 | 0.7508 | 47.66% | 0.5500 |
+| Frame Drop 25% | 22.24 | 0.6910 | 0.00% | 1.0000 |
 
 ## Usage Guide
 
